@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Safe Text Formatter & Part Splitter</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #121212;
+            color: #e0e0e0;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 850px;
+            margin: 0 auto;
+            background: #1e1e1e;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        h2 {
+            color: #4CAF50;
+            text-align: center;
+        }
+        label {
+            font-weight: bold;
+            display: block;
+            margin-top: 15px;
+        }
+        textarea, input[type="file"], select {
+            width: 100%;
+            background: #2d2d2d;
+            color: #fff;
+            border: 1px solid #444;
+            border-radius: 4px;
+            padding: 10px;
+            box-sizing: border-box;
+            font-family: monospace;
+        }
+        textarea {
+            height: 100px;
+            resize: vertical;
+        }
+        input[type="file"], select {
+            padding: 8px;
+            cursor: pointer;
+            margin-top: 5px;
+        }
+        button {
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            margin-top: 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .nav-parts {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #252525;
+            padding: 10px 15px;
+            border-radius: 6px;
+            margin-top: 15px;
+        }
+        .nav-parts button {
+            width: auto;
+            margin: 0;
+            padding: 6px 15px;
+            background-color: #2196F3;
+        }
+        .nav-parts button:hover {
+            background-color: #0b7dda;
+        }
+        .nav-parts button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+        .result-box {
+            margin-top: 10px;
+            background: #252525;
+            border: 1px solid #444;
+            border-radius: 6px;
+            padding: 15px;
+            max-height: 450px;
+            overflow-y: auto;
+        }
+        .item-card {
+            background: #1e1e1e;
+            border: 1px solid #333;
+            padding: 12px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        .row-data {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 5px 0;
+        }
+        .domain-link {
+            color: #4CAF50;
+            text-decoration: none;
+            font-weight: bold;
+            word-break: break-all;
+        }
+        .domain-link:hover {
+            text-decoration: underline;
+        }
+        .val-text {
+            color: #fff;
+            font-family: monospace;
+            background: #2d2d2d;
+            padding: 3px 8px;
+            border-radius: 3px;
+            flex-grow: 1;
+            margin-right: 10px;
+            overflow-x: auto;
+        }
+        .copy-btn {
+            background-color: #ff9800;
+            color: white;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 12px;
+            width: auto;
+            margin: 0;
+        }
+        .copy-btn:hover {
+            background-color: #e68a00;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Safe Text Formatter & Part Splitter</h2>
+    
+    <label for="fileInput">Upload File Text (.txt):</label>
+    <input type="file" id="fileInput" accept=".txt" onchange="handleFileUpload(event)">
+
+    <label for="inputText">Atau Tempel Teks Mentah di Sini:</label>
+    <textarea id="inputText" placeholder="Contoh: www.myteamspeak.com:jeorjyyt@gmail.com:federico" oninput="processAndSplitData()"></textarea>
+    
+    <label for="chunkSize">Pilih Jumlah Baris Per Part:</label>
+    <select id="chunkSize" onchange="processAndSplitData()">
+        <option value="500">500 Baris per Part</option>
+        <option value="1000" selected>1.000 Baris per Part (Rekomendasi)</option>
+        <option value="5000">5.000 Baris per Part</option>
+        <option value="10000">10.000 Baris per Part</option>
+    </select>
+    
+    <div class="result-container">
+        <div class="nav-parts" id="navContainer" style="display: none;">
+            <button id="prevBtn" onclick="changePart(-1)">&#9664; Part Sebelumnya</button>
+            <span id="partIndicator" style="font-weight: bold; color: #4CAF50;">Part 1 dari 1</span>
+            <button id="nextBtn" onclick="changePart(1)">Part Berikutnya &#9654;</button>
+        </div>
+
+        <div id="outputContainer" class="result-box">
+            <span style="color: #777;">Hasil per-part akan muncul di sini...</span>
+        </div>
+    </div>
+</div>
+
+<script>
+let chunkedParts = []; 
+let currentPartIndex = 0;
+
+function handleFileUpload(event) {
+    let file = event.target.files[0];
+    if (!file) return;
+
+    let reader = new FileReader();
+    reader.onload = function(e) {
+        document.getElementById('inputText').value = e.target.result;
+        processAndSplitData(); // Langsung proses setelah file masuk ke textarea
+    };
+    reader.readAsText(file);
+}
+
+function processAndSplitData() {
+    let input = document.getElementById('inputText').value;
+    let container = document.getElementById('outputContainer');
+    
+    if (!input.trim()) {
+        chunkedParts = [];
+        document.getElementById('navContainer').style.display = 'none';
+        container.innerHTML = '<span style="color: #777;">Hasil per-part akan muncul di sini...</span>';
+        return;
+    }
+
+    let lines = input.split('\n');
+    let sizePerChunk = parseInt(document.getElementById('chunkSize').value);
+    
+    chunkedParts = [];
+    let tempChunk = [];
+
+    for (let i = 0; i < lines.length; i++) {
+        let line = lines[i].trim();
+        if (!line) continue;
+
+        let parts = line.split(':');
+        let domain = parts[0] ? parts[0].trim() : '';
+        let user = parts[1] ? parts[1].trim() : '';
+        let pass = parts.length > 2 ? parts.slice(2).join(':').trim() : '';
+
+        let validUrl = domain;
+        if (!validUrl.startsWith('http://') && !validUrl.startsWith('https://')) {
+            validUrl = 'https://' + validUrl;
+        }
+
+        tempChunk.push({ domain, validUrl, user, pass });
+
+        if (tempChunk.length === sizePerChunk) {
+            chunkedParts.push(tempChunk);
+            tempChunk = [];
+        }
+    }
+
+    if (tempChunk.length > 0) {
+        chunkedParts.push(tempChunk);
+    }
+
+    if (chunkedParts.length === 0) {
+        container.innerHTML = '<span style="color: #ff5555;">Tidak ada data valid yang ditemukan!</span>';
+        document.getElementById('navContainer').style.display = 'none';
+        return;
+    }
+
+    currentPartIndex = 0;
+    document.getElementById('navContainer').style.display = 'flex';
+    renderCurrentPart();
+}
+
+function renderCurrentPart() {
+    let container = document.getElementById('outputContainer');
+    container.innerHTML = '';
+
+    let currentData = chunkedParts[currentPartIndex];
+    document.getElementById('partIndicator').innerText = `Part ${currentPartIndex + 1} dari ${chunkedParts.length}`;
+
+    currentData.forEach((item, index) => {
+        let card = document.createElement('div');
+        card.className = 'item-card';
+
+        let uniqueId = `${currentPartIndex}-${index}`;
+        card.innerHTML = `
+            <div style="margin-bottom: 6px;">
+                <strong>dominan:</strong><br>
+                <a href="${item.validUrl}" target="_blank" class="domain-link">${item.domain}</a>
+            </div>
+            <div class="row-data">
+                <div style="flex-grow: 1;">
+                    <strong>user/gmail:</strong>
+                    <div class="val-text" id="user-${uniqueId}">${item.user}</div>
+                </div>
+                <button class="copy-btn" onclick="copyText('user-${uniqueId}')">Salin User</button>
+            </div>
+            <div class="row-data">
+                <div style="flex-grow: 1;">
+                    <strong>pass:</strong>
+                    <div class="val-text" id="pass-${uniqueId}">${item.pass}</div>
+                </div>
+                <button class="copy-btn" onclick="copyText('pass-${uniqueId}')">Salin Pass</button>
+            </div>
+        `;
+        container.appendChild(card);
+    });
+
+    document.getElementById('prevBtn').disabled = currentPartIndex === 0;
+    document.getElementById('nextBtn').disabled = currentPartIndex === chunkedParts.length - 1;
+    
+    container.scrollTop = 0;
+}
+
+function changePart(direction) {
+    currentPartIndex += direction;
+    if (currentPartIndex < 0) currentPartIndex = 0;
+    if (currentPartIndex >= chunkedParts.length) currentPartIndex = chunkedParts.length - 1;
+    
+    renderCurrentPart();
+}
+
+function copyText(elementId) {
+    let textToCopy = document.getElementById(elementId).innerText;
+    navigator.clipboard.writeText(textToCopy).then(() => {
+        alert("Berhasil disalin: " + textToCopy);
+    }).catch(err => {
+        alert("Gagal menyalin teks!");
+    });
+}
+</script>
+
+</body>
+</html>
